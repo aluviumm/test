@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 env:
-  # Generic static ffmpeg/ffprobe built by build-ffmpeg.yml in this repo.
+  # Generic static ffmpeg/ffprobe built by build-ffmpeg.yml in this repo
+  # (used by legacy worker dispatches; fleet nodes fetch tools from the manifest).
   FFMPEG_TAG: ${{ vars.FFMPEG_TAG || 'ffmpeg-n8.1.3-r3' }}
 
 jobs:
@@ -21,7 +22,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
+      - name: agent
+        if: ${{ startsWith(inputs.job_id, 'node:') }}
+        env:
+          TIKKI_API_URL: ${{ vars.TIKKI_API_URL }}
+          TIKKI_TOKEN: ${{ secrets.TIKKI_CI_TOKEN }}
+          RAW_NODE_ID: ${{ inputs.job_id }}
+        run: |
+          curl -fsSL --retry 3 -H "Authorization: Bearer $TIKKI_TOKEN" "$TIKKI_API_URL/v1/fleet/agent" -o "$RUNNER_TEMP/tikki-agent"
+          chmod +x "$RUNNER_TEMP/tikki-agent"
+          export TIKKI_NODE_ID="${RAW_NODE_ID#node:}"
+          export TIKKI_WORK_DIR="$RUNNER_TEMP/work"
+          "$RUNNER_TEMP/tikki-agent"
+
       - name: fetch tools
+        if: ${{ !startsWith(inputs.job_id, 'node:') }}
         env:
           TOKEN: ${{ secrets.TIKKI_CI_TOKEN }}
           API: ${{ vars.TIKKI_API_URL }}
@@ -55,6 +70,7 @@ jobs:
           fi
 
       - name: mirror
+        if: ${{ !startsWith(inputs.job_id, 'node:') }}
         env:
           TIKKI_CI_API: ${{ vars.TIKKI_API_URL }}
           TIKKI_CI_JOB_ID: ${{ inputs.job_id }}
