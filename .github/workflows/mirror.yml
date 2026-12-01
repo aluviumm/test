@@ -1,4 +1,7 @@
 name: mirror
+# The run's title carries the node id: the dispatch call returns no run id, and
+# this is how the service finds the run of a node that never registered.
+run-name: mirror ${{ inputs.job_id }}
 on:
   workflow_dispatch:
     inputs:
